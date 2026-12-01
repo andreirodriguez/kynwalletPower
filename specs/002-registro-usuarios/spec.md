@@ -31,6 +31,27 @@ Contraseña y Confirmar contraseña con control de visibilidad, casilla "Acepto 
 condiciones", botón "Crear cuenta", acceso con Google y Apple y enlace "¿Ya tienes cuenta? Inicia
 sesión").
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: ¿Cómo debe responder el registro cuando el correo ya pertenece a una cuenta existente? → A:
+  Mensaje genérico sin confirmar existencia: "No pudimos crear la cuenta. Revisa tus datos o
+  inicia sesión." (sin marcar el campo de correo).
+- Q: ¿Qué caracteres y longitud mínima acepta el campo "Nombre completo"? → A: Entre 2 y 100
+  caracteres; solo letras (incluye tildes y ñ), espacios, apóstrofe, guion y punto. Mensaje:
+  "Ingresa un nombre válido".
+- Q: ¿Qué permisos o rol tiene una cuenta recién registrada? → A: Se asigna un rol fijo "Cliente"
+  a toda cuenta nueva, como atributo de la cuenta (preparado para futuros roles).
+- Q: ¿Qué eventos del registro deben quedar registrados y con qué contenido? → A: Se registra un
+  evento estructurado por intento (éxito, validación fallida, rechazo por cuenta existente,
+  servicio no disponible) con solo tipo de evento y marca de tiempo; nunca nombre, correo ni
+  contraseña.
+- Q: ¿Cómo debe verificarse el criterio SC-005 y la espera simulada de "aprox. 1 segundo"
+  (FR-011)? → A: Reemplazar SC-005 por un criterio automatizable (el flujo completo de registro
+  válido y el de errores se completan solo con teclado en una prueba automatizada) y fijar la
+  espera simulada en exactamente 1 segundo, controlable en las pruebas.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Crear una cuenta con datos válidos (Priority: P1)
@@ -100,9 +121,9 @@ incumplida por separado, y se verifica el mensaje asociado a cada campo y que no
 7. **Given** un campo con error, **When** el campo es leído por un lector de pantalla, **Then** se
    anuncia el mensaje de error asociado a ese campo.
 8. **Given** el correo ingresado ya pertenece a una cuenta existente, **When** el usuario envía el
-   formulario con el resto de datos válidos, **Then** se muestra "Ya existe una cuenta con este
-   correo electrónico" junto al campo de correo, no se crea otra cuenta y el foco se coloca en ese
-   campo.
+   formulario con el resto de datos válidos, **Then** se muestra una alerta general "No pudimos
+   crear la cuenta. Revisa tus datos o inicia sesión." (sin indicar qué dato falló ni marcar el
+   campo de correo), no se crea otra cuenta y los datos ingresados se conservan.
 
 ---
 
@@ -202,6 +223,8 @@ verifica la composición y que el registro se completa en ambos.
 - El nombre o el correo contienen espacios al inicio o al final: se ignoran al validar y registrar.
 - Un nombre compuesto solo por espacios se considera vacío.
 - La contraseña contiene espacios: se respetan tal cual, sin recortarlos.
+- Nombre con caracteres fuera de la lista de permitidos (por ejemplo, dígitos, `<` o `>`) o con
+  menos de 2 caracteres: se rechaza con "Ingresa un nombre válido" y no se crea la cuenta.
 - Nombre, correo o contraseña exceden longitudes razonables (nombre > 100 caracteres, correo > 254,
   contraseña > 128): se rechaza con mensaje de validación y no se crea la cuenta.
 - El usuario pega texto en los campos: se acepta y se valida igual que el texto escrito.
@@ -227,7 +250,8 @@ verifica la composición y que el registro se completa en ambos.
   ingresar nombre completo, correo electrónico, contraseña y confirmación de contraseña, y marcar
   la casilla de aceptación de términos y condiciones.
 - **FR-003**: El sistema DEBE validar que el nombre completo sea obligatorio (ignorando espacios
-  periféricos) y no exceda 100 caracteres.
+  periféricos), tenga entre 2 y 100 caracteres y contenga solo letras (incluidas tildes y ñ),
+  espacios, apóstrofe, guion y punto; de lo contrario DEBE mostrar "Ingresa un nombre válido".
 - **FR-004**: El sistema DEBE validar que el correo sea obligatorio, tenga formato de correo válido
   y no exceda 254 caracteres.
 - **FR-005**: El sistema DEBE validar que la contraseña sea obligatoria y tenga entre 8 y 128
@@ -242,11 +266,13 @@ verifica la composición y que el registro se completa en ambos.
   error de validación; al intentar enviar con errores, el foco DEBE moverse al primer campo con
   error.
 - **FR-010**: El sistema NO DEBE permitir dos cuentas con el mismo correo (sin distinguir
-  mayúsculas ni espacios periféricos); ante un correo ya registrado DEBE mostrar "Ya existe una
-  cuenta con este correo electrónico" junto al campo de correo.
+  mayúsculas ni espacios periféricos); ante un correo ya registrado DEBE mostrar una alerta general
+  con el mensaje "No pudimos crear la cuenta. Revisa tus datos o inicia sesión.", que NO DEBE
+  confirmar que el correo existe ni marcar el campo de correo, y DEBE conservar los datos
+  ingresados.
 - **FR-011**: Con datos válidos, el sistema DEBE crear la cuenta simulando el registro con una
-  espera breve (aprox. 1 segundo) con indicador de carga, durante la cual el envío queda
-  deshabilitado.
+  espera de exactamente 1 segundo (controlable en las pruebas automatizadas) con indicador de
+  carga, durante la cual el envío queda deshabilitado.
 - **FR-012**: Tras un registro exitoso, el sistema DEBE redirigir a `/login` y mostrar allí un
   mensaje de confirmación de registro exitoso, anunciado automáticamente a tecnologías de
   asistencia; el mensaje solo DEBE mostrarse cuando se llega desde un registro completado.
@@ -276,16 +302,25 @@ verifica la composición y que el registro se completa en ambos.
 - **FR-023**: El panel promocional de marca DEBE mostrar los textos propios de la pantalla de
   registro ("Comienza tu camino financiero." y su texto de apoyo), manteniendo el resto de su
   composición (logo y tarjeta ilustrativa) igual que en el inicio de sesión.
+- **FR-024**: El sistema DEBE asignar el rol fijo "Cliente" a toda cuenta creada por registro; el
+  formulario NO DEBE permitir enviar ni definir un rol o privilegio, y cualquier valor de rol
+  recibido junto con los datos del formulario DEBE ignorarse.
+- **FR-025**: El sistema DEBE registrar un evento estructurado por cada intento de registro, con
+  uno de estos tipos: cuenta creada, validación fallida, rechazo por cuenta existente o servicio
+  no disponible. Cada evento DEBE contener únicamente el tipo de evento y la marca de tiempo; NO
+  DEBE incluir nombre, correo, contraseña ni ningún otro valor ingresado por el usuario.
 
 ### Key Entities
 
 - **Cuenta de usuario**: representa a un cliente registrado. Atributos: nombre completo, correo
-  electrónico (identificador único, sin distinguir mayúsculas ni espacios periféricos) y
-  contraseña. Se conserva únicamente durante la sesión de uso de la aplicación; no hay
-  persistencia entre recargas.
+  electrónico (identificador único, sin distinguir mayúsculas ni espacios periféricos), contraseña
+  y rol. El rol de toda cuenta creada por registro es siempre "Cliente"; lo asigna el sistema y no
+  puede ser indicado ni modificado desde el formulario. Se conserva únicamente durante la sesión de
+  uso de la aplicación; no hay persistencia entre recargas.
 - **Solicitud de registro**: datos ingresados en el formulario (nombre completo, correo,
   contraseña, confirmación y aceptación de términos) y su resultado: error de validación, correo
-  ya registrado, servicio no disponible o cuenta creada. No se persiste.
+  no se pudo crear (por ejemplo, correo ya registrado), servicio no disponible o cuenta creada. No
+  se persiste.
 - **Aviso de registro exitoso**: confirmación transitoria que acompaña la redirección a `/login`;
   no se conserva tras recargar ni al volver a visitar la pantalla.
 
@@ -301,8 +336,9 @@ verifica la composición y que el registro se completa en ambos.
   a cada campo inválido y no crean ninguna cuenta.
 - **SC-004**: El 100 % de los escenarios de aceptación de las historias P1 y P2 se verifican
   mediante pruebas automatizadas que pasan.
-- **SC-005**: El 90 % de los participantes de una prueba de usabilidad completa el registro en el
-  primer intento sin asistencia.
+- **SC-005**: Una prueba automatizada completa solo con teclado tanto el flujo de registro válido
+  (hasta ver el aviso de éxito en `/login`) como el flujo con errores de validación (hasta
+  corregirlos y registrarse), sin usar el ratón.
 - **SC-006**: La pantalla no presenta incumplimientos WCAG 2.1 AA en una auditoría automatizada de
   accesibilidad y es operable solo con teclado.
 - **SC-007**: La revisión visual frente al diseño de Figma no detecta diferencias en textos, orden
@@ -323,8 +359,6 @@ verifica la composición y que el registro se completa en ambos.
   inicio de sesión pase a ser accesible en `/login`.
 - La política de contraseña (8 a 128 caracteres) aplica solo a la validación de formato, sin reglas
   de complejidad adicionales.
-- Informar que un correo ya está registrado revela su existencia; se acepta para esta
-  demostración, que no maneja datos reales.
 - No existe documento de términos y condiciones: el texto "términos y condiciones" se muestra como
   enlace según el diseño y, al activarse, muestra el aviso "Próximamente" sin pérdida de datos.
 - El mensaje de registro exitoso propuesto es "¡Registro exitoso! Ya puedes iniciar sesión."
